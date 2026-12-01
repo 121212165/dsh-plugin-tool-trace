@@ -135,17 +135,40 @@ test('parallel tools sharing one root call are attributed to their own call ids'
   const a = makeExec('t1', 'read_file');
   const b = makeExec('t2', 'write_file');
   const c = makeExec('t3', 'shell');
-  pre.callback(a, () => {});
-  pre.callback(b, () => {});
-  pre.callback(c, () => {});
-  await post.callback(a, { content: 'a', isError: false }, () => 'down');
-  await post.callback(b, { content: 'bb', isError: false }, () => 'down');
-  await post.callback(c, { content: 'ccc', isError: true }, () => 'down');
+  const originalNow = Date.now;
+  let clock = 1_000;
+  Date.now = () => clock;
+  try {
+    pre.callback(a, () => {});
+    clock = 1_010;
+    pre.callback(b, () => {});
+    clock = 1_030;
+    pre.callback(c, () => {});
+    clock = 1_060;
+    await post.callback(a, { content: 'a', isError: false }, () => 'down');
+    clock = 1_080;
+    await post.callback(b, { content: 'bb', isError: false }, () => 'down');
+    clock = 1_100;
+    await post.callback(c, { content: 'ccc', isError: true }, () => 'down');
+  } finally {
+    Date.now = originalNow;
+  }
 
   const files = readdirSync(dataDir);
   assert.equal(files.length, 1, 'single month file');
-  const tools = readFileSync(join(dataDir, files[0]!), 'utf8').trim().split(/\r?\n/).map((line) => JSON.parse(line).tool).sort();
-  assert.deepEqual(tools, ['read_file', 'shell', 'write_file'], `each parallel call recorded with its own tool: ${tools.join(',')}`);
+  const records = readFileSync(join(dataDir, files[0]!), 'utf8')
+    .trim()
+    .split(/\r?\n/)
+    .map((line) => JSON.parse(line) as { tool: string; durationMs: number });
+  assert.deepEqual(
+    records.map(({ tool, durationMs }) => [tool, durationMs]),
+    [
+      ['read_file', 60],
+      ['write_file', 70],
+      ['shell', 70],
+    ],
+    'each parallel tool must keep its own start time and duration',
+  );
   const stats = commands.find((candidate) => candidate.name === 'tools-stats');
   const output = stats!.handler() as { text: string };
   assert.ok(output.text.includes('3 次'), `three calls counted: ${output.text}`);
