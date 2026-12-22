@@ -35,5 +35,6 @@ export declare class TraceStore {
         skipped: number;
     };
 }
+export declare function argCharsOf(value: unknown): number;
 export declare function apply(ctx: Context, config: Config): void;
 //# sourceMappingURL=plugin.d.ts.map
