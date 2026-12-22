@@ -36,6 +36,7 @@ export interface TraceAggregate {
 
 export function aggregate(records: TraceRecord[], skippedLines = 0): TraceAggregate {
   const byTool = new Map<string, ToolStat>();
+  const safeSize = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0);
   for (const record of records) {
     if (typeof record.tool !== 'string' || !Number.isFinite(record.durationMs) || record.durationMs < 0) continue;
     let stat = byTool.get(record.tool);
@@ -46,8 +47,8 @@ export function aggregate(records: TraceRecord[], skippedLines = 0): TraceAggreg
     stat.calls++;
     stat.totalMs = sumMicros(stat.totalMs, Math.round(record.durationMs));
     stat.maxMs = Math.max(stat.maxMs, record.durationMs);
-    stat.avgArgChars = (stat.avgArgChars * (stat.calls - 1) + Math.max(0, record.argChars ?? 0)) / stat.calls;
-    stat.avgResultChars = (stat.avgResultChars * (stat.calls - 1) + Math.max(0, record.resultChars ?? 0)) / stat.calls;
+    stat.avgArgChars = (stat.avgArgChars * (stat.calls - 1) + safeSize(record.argChars)) / stat.calls;
+    stat.avgResultChars = (stat.avgResultChars * (stat.calls - 1) + safeSize(record.resultChars)) / stat.calls;
     if (record.isError) stat.errors++;
   }
   const tools = [...byTool.values()];
